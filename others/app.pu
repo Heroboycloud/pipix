@@ -1,0 +1,57 @@
+from flask import Flask, render_template, jsonify, request
+import requests
+import markdown
+from bleach import clean  # Optional: for sanitizing HTML
+
+app = Flask(__name__)
+
+# Configure markdown extensions
+MD_EXTENSIONS = [
+    'extra',  # Includes tables, footnotes, etc.
+    'codehilite',  # Syntax highlighting for code blocks
+    'fenced_code',  # Support for ``` code blocks
+    'tables',  # Support for tables
+    'toc',  # Table of contents
+    'nl2br',  # Newline to <br>
+    'sane_lists'  # Better list handling
+]
+
+@app.route('/api/package/<package_name>')
+def get_package_details(package_name):
+    try:
+        response = requests.get(
+            f"{PYPI_API}/{package_name}/json",
+            timeout=10
+        )
+        
+        if response.status_code == 200:
+            data = response.json()
+            info = data.get('info', {})
+            
+            # Convert markdown description to HTML
+            long_description = info.get('description', '')
+            if long_description:
+                # Convert markdown to HTML
+                html_description = markdown.markdown(
+                    long_description,
+                    extensions=MD_EXTENSIONS
+                )
+                # Optional: Sanitize HTML for security
+                # html_description = clean(html_description, tags=['p', 'br', 'strong', 'em', 'ul', 'ol', 'li', 'pre', 'code', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'table', 'thead', 'tbody', 'tr', 'th', 'td'])
+            else:
+                html_description = ''
+            
+            package_data = {
+                'name': info.get('name', ''),
+                'version': info.get('version', ''),
+                'description': info.get('summary', 'No description available'),
+                'long_description': html_description,  # Now contains HTML
+                'long_description_raw': long_description,  # Keep raw if needed
+                # ... rest of your package data
+            }
+            
+            return jsonify(package_data)
+            
+    except Exception as e:
+        print(f"Package fetch error: {e}")
+        return jsonify({'error': str(e)}), 500
